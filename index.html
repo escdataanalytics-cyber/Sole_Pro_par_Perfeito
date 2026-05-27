@@ -438,6 +438,8 @@ function renderPage(){
     case 'profile':   return pgProfile();
     case 'appearance':return pgAppearance();
     case 'export':    return pgExport();
+    case 'campaigns':  return pgCampaigns();
+    case 'expenses':   return pgExpenses();
     default: return pgDash();
   }
 }
@@ -472,6 +474,18 @@ function getBrHolidays(year){
     {date:new Date(year,10,15), name:'Proclamação da República',   emoji:'🏛️'},
     {date:new Date(year,10,20), name:'Consciência Negra',          emoji:'✊'},
     {date:new Date(year,11,25), name:'Natal',                      emoji:'🎄'},
+    // ── Datas comemorativas (alta demanda em calçados) ──
+    {date:new Date(year,5,12),   name:'💝 Dia dos Namorados',    emoji:'💝'},
+    {date:new Date(year,2,15),   name:'🛍️ Dia do Consumidor',    emoji:'🛍️'},
+    // Dia das Mães = 2º domingo de maio
+    ...[1,2,3,4,5,6,7,8,9,10,11,12,13,14].filter(d=>new Date(year,4,d).getDay()===0).slice(1,2).map(d=>({date:new Date(year,4,d),name:'💐 Dia das Mães',emoji:'💐'})),
+    // Dia dos Pais = 2º domingo de agosto
+    ...[1,2,3,4,5,6,7,8,9,10,11,12,13,14].filter(d=>new Date(year,7,d).getDay()===0).slice(1,2).map(d=>({date:new Date(year,7,d),name:'👔 Dia dos Pais',emoji:'👔'})),
+    // Black Friday = 4ª sexta de novembro
+    ...[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28].filter(d=>new Date(year,10,d).getDay()===5).slice(3,4).map(d=>({date:new Date(year,10,d),name:'🖤 Black Friday',emoji:'🖤'})),
+    {date:new Date(year,9,12),   name:'🧒 Dia das Crianças',     emoji:'🧒'},
+    {date:new Date(year,10,29),  name:'🛒 Cyber Monday',         emoji:'🛒'},
+    {date:new Date(year,11,31),  name:'🎊 Réveillon',            emoji:'🎊'},
   ].sort((a,b)=>a.date-b.date);
 }
 
@@ -879,13 +893,13 @@ function startOrder(){
   S.orderDraft={
     step:0,description:'',product_id:null,
     cost_price:'',sale_price:'',markup_pct:S.profile.default_markup||'',
-    freight_cost:'',
+    freight_cost:'',card_fee_pct:'',
     supplier:S.profile.default_supplier||'',
     image_url:null,image_file:null,
     color1:'',color2:'',sizes:{},
     customer_name:'',customer_phone:'',customer_id:null,
     delivery_type:'pickup',address:'',
-    payment_method:'pix',payment_status:'pending',notes:'',
+    payment_method:'pix',payment_status:'pending',campaign_id:'',notes:'',
   };
   S.page='new-order';paint();
 }
@@ -940,6 +954,11 @@ function nOs0(){
     <div class="field"><label class="fl">Frete (R$)</label>
       <input class="inp" id="inp-freight" type="number" inputmode="decimal" step="0.01" placeholder="0,00" value="${d.freight_cost}"
         oninput="DS('freight_cost',this.value);refreshMi()" /></div>
+    <div class="field"><label class="fl">Taxa cartão %</label>
+      <input class="inp" id="inp-card-fee" type="number" inputmode="decimal" step="0.1" placeholder="0,0" value="${d.card_fee_pct||''}"
+        oninput="DS('card_fee_pct',this.value);refreshMi()" />
+      <div style="font-size:9px;color:var(--c3);margin-top:2px">Desconto sobre o valor de venda</div>
+    </div>
     <div class="field"><label class="fl">Fornecedor</label>
       <input class="inp" id="inp-sup" type="text" placeholder="Nome do fornecedor" value="${AQ(d.supplier)}"
         oninput="DS('supplier',this.value)" /></div>
@@ -1058,6 +1077,8 @@ function nOs3(){
   const tq=Object.values(d.sizes).reduce((s,q)=>s+q,0);
   const ts=(parseFloat(d.sale_price)||0)*tq,tc=(parseFloat(d.cost_price)||0)*tq;
   const freight=parseFloat(d.freight_cost)||0;
+  const cardFee=parseFloat(d.card_fee_pct)||0;
+  const cardFeeAmt=+(ts*cardFee/100).toFixed(2);
   const colorLabel=d.color2?`${d.color1}+${d.color2}`:d.color1;
   return`
   <div class="card">
@@ -1080,8 +1101,11 @@ function nOs3(){
     <div class="ri"><span class="rl">Venda total (${tq} par${tq>1?'es':''})</span><span class="rv am">${fm(ts)}</span></div>
     <div class="ri"><span class="rl">Custo total</span><span class="rv">${fm(tc)}</span></div>
     ${freight?`<div class="ri"><span class="rl">Frete</span><span class="rv">${fm(freight)}</span></div>`:''}
-    <div class="ri"><span class="rl">Lucro estimado</span><span class="rv gr">${fm(ts-tc-freight)}</span></div>
+    ${freight?`<div class="ri"><span class="rl">Frete</span><span class="rv">${fm(freight)}</span></div>`:''}
+    ${cardFee?`<div class="ri"><span class="rl">Taxa cartão (${cardFee}%)</span><span class="rv rd">− ${fm(cardFeeAmt)}</span></div>`:''}
+    <div class="ri"><span class="rl">Lucro líquido estimado</span><span class="rv gr">${fm(ts-tc-freight-cardFeeAmt)}</span></div>
     <div class="ri"><span class="rl">Pagamento</span><span class="rv">${fpay(d.payment_method)} · ${d.payment_status==='paid'?'✓ Pago':'⏳ Pendente'}</span></div>
+    ${d.campaign_id?`<div class="ri"><span class="rl">📣 Campanha</span><span class="rv" style="color:var(--amber)">${X(getCampaignName(d.campaign_id))}</span></div>`:''}
   </div>
   <div class="inp-row">
     <button class="bs btn" style="flex:0 0 80px" onclick="goStep(2)">← Voltar</button>
@@ -1129,16 +1153,22 @@ function refreshMi(){
   const d=S.orderDraft;
   const cost=parseFloat(d.cost_price)||0,sale=parseFloat(d.sale_price)||0;
   const freight=parseFloat(d.freight_cost)||0;
+  const cardFee=parseFloat(d.card_fee_pct)||0;
   const wrap=document.getElementById('mi-wrap');if(!wrap)return;
   if(cost>0&&sale>0){
-    const profit=sale-cost;
-    const markup=cost>0?((profit/cost)*100).toFixed(1):0;
-    const margin=sale>0?((profit/sale)*100).toFixed(1):0;
-    const net=profit-freight;
+    const gross=+(sale-cost).toFixed(2);
+    const cardFeeAmt=+(sale*cardFee/100).toFixed(2);
+    const net=+(gross-freight-cardFeeAmt).toFixed(2);
+    const markup=((gross/cost)*100).toFixed(1);
+    const margin=((gross/sale)*100).toFixed(1);
+    const extras=[];
+    if(freight)extras.push(`Frete: ${fm(freight)}`);
+    if(cardFee)extras.push(`Taxa cartão: ${fm(cardFeeAmt)}`);
+    const liqHtml=(freight||cardFee)?` · <strong style="color:var(--green)">Líquido: ${fm(net)}</strong>`:'';
     wrap.innerHTML=`<div class="mi">
-      <span class="mi-l">Lucro/par</span>
-      <span class="mi-v">${fm(profit)}</span>
-      <span class="mi-pct">Markup: ${markup}% · Margem s/venda: ${margin}%${freight?` · Líq c/frete: ${fm(net)}`:''}  </span>
+      <span class="mi-l">Lucro bruto/par</span>
+      <span class="mi-v">${fm(gross)}</span>
+      <span class="mi-pct">Markup: ${markup}% · Margem: ${margin}%${extras.length?' · '+extras.join(' · '):''}${liqHtml}</span>
     </div>`;
   }else{wrap.innerHTML='';}
 }
@@ -1301,8 +1331,11 @@ async function saveOrder(){
     const up=parseFloat(d.sale_price)||0,uc=parseFloat(d.cost_price)||0;
     const freight=parseFloat(d.freight_cost)||0;
     const colorLabel=d.color2?`${d.color1}+${d.color2}`:d.color1;
-    const {data:order,error:oe}=await sb.from('orders').insert({customer_id:cid,status:'pending_supplier',payment_method:d.payment_method,payment_status:d.payment_status,delivery_type:d.delivery_type,total_sale:up*tq,total_cost:uc*tq,freight_cost:freight,notes:d.notes||null,created_by:S.user.id}).select().single();
+    const campTag=d.campaign_id?`[CAMP:${d.campaign_id}:${getCampaignName(d.campaign_id)}] `:'';
+    const finalNotes=(campTag+(d.notes||'')).trim()||null;
+    const {data:order,error:oe}=await sb.from('orders').insert({customer_id:cid,status:'pending_supplier',payment_method:d.payment_method,payment_status:d.payment_status,delivery_type:d.delivery_type,total_sale:up*tq,total_cost:uc*tq,freight_cost:freight,notes:finalNotes,created_by:S.user.id}).select().single();
     if(oe)throw oe;
+    if(d.campaign_id){const co=tryP(localStorage.getItem('sp_camp_orders'),{});co[order.id]=d.campaign_id;localStorage.setItem('sp_camp_orders',JSON.stringify(co));}
     const items=Object.entries(d.sizes).map(([sz,qty])=>({order_id:order.id,product_id:pid,description:d.description,color:colorLabel,size:sz,quantity:qty,unit_cost:uc,unit_price:up,image_url:imgUrl||null}));
     const {error:ie}=await sb.from('order_items').insert(items);if(ie)throw ie;
     await sb.from('order_status_history').insert({order_id:order.id,from_status:null,to_status:'pending_supplier',changed_by:S.user.id});
@@ -1380,6 +1413,22 @@ function pgFin(){
   <div class="card">
     <div class="card-hd">Por forma de pagamento</div>
     <div id="fin-pay">${f.byPay.length?f.byPay.map(p=>`<div class="ri"><span class="rl">${fpay(p.m)}</span><span class="rv">${fm(p.t)} · ${p.n} pedidos</span></div>`).join(''):'<div class="rl">Sem dados</div>'}</div>
+  </div>
+  <!-- Campaign stats -->
+  <div class="card">
+    <div class="card-hd" style="display:flex;align-items:center;justify-content:space-between">
+      📣 Desempenho por campanha
+      <button class="bsm btn" onclick="navTo('campaigns')">Gerenciar campanhas →</button>
+    </div>
+    ${renderCampaignStats(f)}
+  </div>
+  <!-- Expenses -->
+  <div class="card">
+    <div class="card-hd" style="display:flex;align-items:center;justify-content:space-between">
+      💸 Gastos / Investimentos
+      <button class="bsm btn" onclick="navTo('expenses')">Ver todos →</button>
+    </div>
+    ${renderExpensesPreview(f.p)}
   </div>`;
 }
 async function loadFin(period){
@@ -1819,6 +1868,182 @@ async function doSignup(){
   const {error}=await sb.auth.signUp({email,password:pass});
   if(error){toast(error.message,'err');return;}
   toast('Conta criada!','ok');await doLogin();
+}
+
+// ═══ CAMPAIGNS & EXPENSES ════════════════════════════════════════
+const CAMP_KEY='sp_camps_v1';
+const EXPS_KEY='sp_exps_v1';
+const CAMP_ORDERS_KEY='sp_camp_orders';
+
+function getCampaigns(){try{return JSON.parse(localStorage.getItem(CAMP_KEY))||[];}catch{return[];}}
+function saveCampaigns(a){localStorage.setItem(CAMP_KEY,JSON.stringify(a));}
+function getCampaignName(id){return getCampaigns().find(c=>c.id===id)?.name||'Campanha';}
+
+function getExpenses(){try{return JSON.parse(localStorage.getItem(EXPS_KEY))||[];}catch{return[];}}
+function saveExpenses(a){localStorage.setItem(EXPS_KEY,JSON.stringify(a));}
+function getCampOrders(){try{return JSON.parse(localStorage.getItem(CAMP_ORDERS_KEY))||{};}catch{return {};}}
+
+const EXP_CATS=['Embalagem','Brinde','Divulgação','Campanha','Fotografia','Taxa','Transporte','Outros'];
+
+function addCampaign(){
+  const name=document.getElementById('camp-name')?.value.trim();
+  const budget=parseFloat(document.getElementById('camp-budget')?.value)||0;
+  const desc=document.getElementById('camp-desc')?.value.trim();
+  if(!name){toast('Digite o nome da campanha','err');return;}
+  const camps=getCampaigns();
+  camps.unshift({id:'c'+Date.now(),name,budget,desc,created:new Date().toISOString()});
+  saveCampaigns(camps);toast('Campanha criada! 🎯','ok');paint();
+}
+function deleteCampaign(id){
+  if(!confirm('Remover esta campanha?'))return;
+  saveCampaigns(getCampaigns().filter(c=>c.id!==id));
+  toast('Campanha removida','ok');paint();
+}
+
+function addExpense(){
+  const cat=document.getElementById('exp-cat')?.value||'Outros';
+  const desc=document.getElementById('exp-desc')?.value.trim();
+  const amt=parseFloat(document.getElementById('exp-amt')?.value)||0;
+  const dt=document.getElementById('exp-dt')?.value||new Date().toISOString().slice(0,10);
+  if(!desc||amt<=0){toast('Preencha descrição e valor','err');return;}
+  const exps=getExpenses();
+  exps.unshift({id:'e'+Date.now(),cat,desc,amt,date:dt});
+  saveExpenses(exps);toast('Gasto registrado!','ok');paint();
+}
+function deleteExpense(id){
+  saveExpenses(getExpenses().filter(e=>e.id!==id));paint();
+}
+
+function renderCampaignStats(f){
+  const camps=getCampaigns();
+  if(!camps.length)return`<div style="font-size:13px;color:var(--c2);padding:8px 0">Nenhuma campanha cadastrada ainda. <button class="bsm btn" onclick="navTo('campaigns')">Criar agora →</button></div>`;
+  const campOrders=getCampOrders();
+  const orders=S.finCache?[]:[]; // will use orders loaded in fin
+  // Build attribution from localStorage + notes
+  const stats={};
+  camps.forEach(c=>stats[c.id]={name:c.name,budget:c.budget||0,sales:0,n:0,profit:0});
+  // Try to find orders from finCache that match campaign via notes or localStorage
+  if(S.ordersCache){
+    S.ordersCache.forEach(o=>{
+      let campId=campOrders[o.id];
+      if(!campId&&o.notes){const m=o.notes.match(/\[CAMP:([^:]+):/);if(m)campId=m[1];}
+      if(campId&&stats[campId]){stats[campId].sales+=(o.total_sale||0);stats[campId].n++;stats[campId].profit+=(o.total_sale||0)-(o.total_cost||0)-(o.freight_cost||0);}
+    });
+  }
+  const rows=Object.values(stats).sort((a,b)=>b.sales-a.sales);
+  if(!rows.some(r=>r.n>0))return'<div style="font-size:12px;color:var(--c2);padding:6px 0">Ainda sem pedidos vinculados a campanhas no período.</div>';
+  return rows.filter(r=>r.n>0).map(r=>{
+    const roi=r.budget>0?((r.profit-r.budget)/r.budget*100).toFixed(0):null;
+    return`<div class="ri" style="padding:9px 0;border-bottom:1px solid var(--b1)">
+      <div style="flex:1"><div style="font-size:13px;font-weight:600;color:var(--cream)">📣 ${X(r.name)}</div>
+      <div style="font-size:10px;color:var(--c2);margin-top:2px">${r.n} pedido${r.n!==1?'s':''} · Lucro: ${fm(r.profit)}${r.budget?` · Invest: ${fm(r.budget)}`:''}${roi!==null?` · ROI: <strong style="color:${roi>=0?'var(--green)':'var(--red)'}">${roi}%</strong>`:''}</div>
+      </div><div style="text-align:right"><div class="rv am">${fm(r.sales)}</div></div>
+    </div>`;}).join('');
+}
+
+function renderExpensesPreview(period){
+  const now=new Date();
+  const exps=getExpenses().filter(e=>{
+    const d=new Date(e.date);
+    if(period==='today'){const t=new Date(now);t.setHours(0,0,0,0);return d>=t;}
+    if(period==='week'){const t=new Date(now);t.setDate(t.getDate()-7);return d>=t;}
+    if(period==='month')return d.getFullYear()===now.getFullYear()&&d.getMonth()===now.getMonth();
+    return true;
+  });
+  const total=exps.reduce((s,e)=>s+e.amt,0);
+  if(!exps.length)return`<div style="font-size:12px;color:var(--c2);padding:6px 0">Sem gastos no período. <button class="bsm btn" onclick="navTo('expenses')">Adicionar →</button></div>`;
+  const bycat={};exps.forEach(e=>{if(!bycat[e.cat])bycat[e.cat]=0;bycat[e.cat]+=e.amt;});
+  return Object.entries(bycat).map(([cat,amt])=>`<div class="ri"><span class="rl">💸 ${X(cat)}</span><span class="rv rd">${fm(amt)}</span></div>`).join('')
+    +`<div class="ri" style="border-top:1px solid var(--b1);margin-top:4px;padding-top:8px"><span class="rl" style="font-weight:700">Total gastos</span><span class="rv rd" style="font-weight:700">${fm(total)}</span></div>`;
+}
+
+function pgCampaigns(){
+  const camps=getCampaigns();
+  const campOrders=getCampOrders();
+  const orderCache=S.ordersCache||[];
+  return`
+  <div style="display:flex;align-items:center;gap:10px;margin-bottom:18px">
+    <button class="bsm btn" onclick="navTo('financial')">${ico('arrow-left','14')} Financeiro</button>
+    <span style="font-family:'Syne',sans-serif;font-size:16px;font-weight:700">📣 Campanhas</span>
+  </div>
+  <div class="card">
+    <div class="card-hd">Nova campanha</div>
+    <div class="inp-row">
+      <div class="field" style="flex:2"><label class="fl">Nome da campanha *</label>
+        <input class="inp" id="camp-name" placeholder="Ex: Dia das Mães 2025" /></div>
+      <div class="field"><label class="fl">Investimento (R$)</label>
+        <input class="inp" id="camp-budget" type="number" step="0.01" placeholder="0,00" /></div>
+    </div>
+    <div class="field"><label class="fl">Descrição</label>
+      <input class="inp" id="camp-desc" placeholder="Detalhes sobre a campanha..." /></div>
+    <button class="bp btn bw" onclick="addCampaign()">${ico('plus','14')} Criar campanha</button>
+  </div>
+  ${camps.length===0?`<div class="empty">${ico('trending','36')}<div class="empty-t">Nenhuma campanha ainda</div></div>`:
+    camps.map(c=>{
+      const orders=orderCache.filter(o=>{
+        let cid=campOrders[o.id];
+        if(!cid&&o.notes){const m=o.notes.match(/\[CAMP:([^:]+):/);if(m)cid=m[1];}
+        return cid===c.id;
+      });
+      const sales=orders.reduce((s,o)=>s+(o.total_sale||0),0);
+      const profit=orders.reduce((s,o)=>s+(o.total_sale||0)-(o.total_cost||0)-(o.freight_cost||0),0);
+      const roi=c.budget>0?((profit-c.budget)/c.budget*100).toFixed(0):null;
+      return`<div class="card" style="margin-bottom:10px">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:10px">
+          <div>
+            <div style="font-family:'Syne',sans-serif;font-size:15px;font-weight:700;color:var(--cream)">📣 ${X(c.name)}</div>
+            ${c.desc?`<div style="font-size:11px;color:var(--c2);margin-top:2px">${X(c.desc)}</div>`:''}
+            <div style="font-size:10px;color:var(--c3);margin-top:2px">Criada em ${new Date(c.created).toLocaleDateString('pt-BR')}</div>
+          </div>
+          <button class="bdan btn" style="padding:5px 10px;font-size:11px" onclick="deleteCampaign('${c.id}')">Remover</button>
+        </div>
+        <div class="sg sg-3">
+          <div class="sc"><div class="sc-l">Vendas</div><div class="sc-v am" style="font-size:16px">${fm(sales)}</div><div class="sc-s">${orders.length} pedido${orders.length!==1?'s':''}</div></div>
+          <div class="sc"><div class="sc-l">Lucro</div><div class="sc-v gr" style="font-size:16px">${fm(profit)}</div></div>
+          <div class="sc"><div class="sc-l">ROI</div><div class="sc-v" style="font-size:16px;color:${roi!==null&&roi>=0?'var(--green)':'var(--red)'}">${roi!==null?roi+'%':'—'}</div>${c.budget?`<div class="sc-s">Invest: ${fm(c.budget)}</div>`:''}</div>
+        </div>
+      </div>`;
+    }).join('')}`;
+}
+
+function pgExpenses(){
+  const exps=getExpenses();
+  const total=exps.reduce((s,e)=>s+e.amt,0);
+  const today=new Date().toISOString().slice(0,10);
+  return`
+  <div style="display:flex;align-items:center;gap:10px;margin-bottom:18px">
+    <button class="bsm btn" onclick="navTo('financial')">${ico('arrow-left','14')} Financeiro</button>
+    <span style="font-family:'Syne',sans-serif;font-size:16px;font-weight:700">💸 Gastos e Investimentos</span>
+  </div>
+  <div class="card">
+    <div class="card-hd">Registrar gasto</div>
+    <div class="inp-row">
+      <div class="field" style="flex:2"><label class="fl">Descrição *</label>
+        <input class="inp" id="exp-desc" placeholder="Ex: Sacolas personalizadas, 100un." /></div>
+      <div class="field"><label class="fl">Valor (R$) *</label>
+        <input class="inp" id="exp-amt" type="number" step="0.01" placeholder="0,00" /></div>
+    </div>
+    <div class="inp-row">
+      <div class="field"><label class="fl">Categoria</label>
+        <select class="inp" id="exp-cat">${EXP_CATS.map(c=>`<option>${c}</option>`).join('')}</select></div>
+      <div class="field"><label class="fl">Data</label>
+        <input class="inp" id="exp-dt" type="date" value="${today}" /></div>
+    </div>
+    <button class="bp btn bw" onclick="addExpense()">${ico('plus','14')} Registrar gasto</button>
+  </div>
+  ${exps.length>0?`<div class="card">
+    <div class="card-hd" style="display:flex;justify-content:space-between">Histórico de gastos <span style="color:var(--red)">${fm(total)} total</span></div>
+    ${exps.map(e=>`<div class="ri" style="padding:9px 0;border-bottom:1px solid var(--b1)">
+      <div style="flex:1">
+        <div style="font-size:13px;font-weight:500;color:var(--cream)">${X(e.desc)}</div>
+        <div style="font-size:10px;color:var(--c2)">${e.cat} · ${new Date(e.date+'T12:00:00').toLocaleDateString('pt-BR')}</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <span class="rv rd">${fm(e.amt)}</span>
+        <button class="bsm btn" style="padding:4px 8px;font-size:11px" onclick="deleteExpense('${e.id}')">✕</button>
+      </div>
+    </div>`).join('')}
+  </div>`:'<div class="empty">'+ico('box','36')+'<div class="empty-t">Nenhum gasto registrado</div></div>'}`;
 }
 
 // ═══ UTILS ════════════════════════════════════════════════════════

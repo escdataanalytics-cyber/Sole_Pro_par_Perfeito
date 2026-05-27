@@ -1356,12 +1356,32 @@ function pgFin(){
   </div>
   <!-- KPIs -->
   <div class="sg sg-2" style="margin-bottom:12px">
-    <div class="sc"><div class="sc-l">Total vendido</div><div id="fin-sale" class="sc-v am">${fm(f.sale)}</div><div id="fin-n" class="sc-s">${f.n} pedidos</div></div>
-    <div class="sc"><div class="sc-l">Lucro líquido</div><div id="fin-profit" class="sc-v gr">${fm(f.profit)}</div><div id="fin-margin" class="sc-s">margem ${f.margin}%</div></div>
+    <div class="sc"><div class="sc-l">Total recebido</div><div id="fin-sale" class="sc-v am">${fm(f.sale)}</div><div id="fin-n" class="sc-s">${f.n} pedidos</div></div>
+    <div class="sc"><div class="sc-l">Lucro bruto</div><div id="fin-profit" class="sc-v gr">${fm(f.profit)}</div><div id="fin-margin" class="sc-s">margem ${f.margin}%</div></div>
+    <div class="sc" style="${f.expTotal>0?'border-color:rgba(224,92,92,.3)':''}"><div class="sc-l">Gastos operacionais</div><div id="fin-exptotal" class="sc-v rd">${f.expTotal>0?'− '+fm(f.expTotal):'R$ 0,00'}</div><div id="fin-expcount" class="sc-s">${f.expCount} lançamento${f.expCount!==1?'s':''}</div></div>
+    <div class="sc" style="${f.realProfit>=0?'border-color:rgba(93,187,138,.3)':'border-color:rgba(224,92,92,.3)'}"><div class="sc-l">💰 Lucro real</div><div id="fin-realprofit" class="sc-v ${f.realProfit>=0?'gr':'rd'}">${fm(f.realProfit)}</div><div id="fin-realmargin" class="sc-s">margem real ${f.realMargin}%</div></div>
     <div class="sc"><div class="sc-l">Custo + Frete</div><div id="fin-cost" class="sc-v">${fm(f.cost)}</div></div>
     <div class="sc"><div class="sc-l">Ticket médio</div><div id="fin-avg" class="sc-v">${fm(f.avg)}</div></div>
     <div class="sc"><div class="sc-l">Markup médio</div><div id="fin-markup" class="sc-v">${f.avgMarkup}%</div></div>
     <div class="sc"><div class="sc-l">A receber</div><div id="fin-pend" class="sc-v rd">${fm(f.pend)}</div></div>
+  </div>
+  <!-- Resultado resumido -->
+  <div class="card" style="margin-bottom:12px;background:linear-gradient(135deg,var(--bg3),var(--card));border-color:${f.realProfit>=0?'rgba(93,187,138,.2)':'rgba(224,92,92,.2)'}">
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
+      <div>
+        <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--c2);margin-bottom:4px">Resultado do período</div>
+        <div style="font-size:11px;color:var(--c2);line-height:1.7">
+          Vendas <span style="color:var(--amber);font-weight:600">${fm(f.sale)}</span>
+          − Custos <span style="color:var(--cream);font-weight:600">${fm(f.cost)}</span>
+          ${f.expTotal>0?'− Gastos <span style="color:var(--red);font-weight:600">'+fm(f.expTotal)+'</span>':''}
+          = <span style="color:${f.realProfit>=0?'var(--green)':'var(--red)'};font-weight:700">${fm(f.realProfit)}</span>
+        </div>
+      </div>
+      <div style="text-align:right">
+        <div style="font-family:'Syne',sans-serif;font-size:26px;font-weight:800;color:${f.realProfit>=0?'var(--green)':'var(--red)'};line-height:1">${fm(f.realProfit)}</div>
+        <div style="font-size:11px;color:var(--c2);margin-top:2px">margem real ${f.realMargin}%</div>
+      </div>
+    </div>
   </div>
   <!-- Sales by day chart -->
   <div class="chart-wrap">
@@ -1481,7 +1501,20 @@ async function loadFin(period){
     arr.forEach(o=>{const k=new Date(o.created_at).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'});if(k in dailyMap)dailyMap[k]+=(o.total_sale||0);});
     const chartLabels=Object.keys(dailyMap).reverse();
     const chartData=chartLabels.map(k=>dailyMap[k]);
-    S.finCache={p:period,sale,cost:costTotal,profit,margin,n:arr.length,avg,avgMarkup,byPay:Object.values(pm),paid,pend,topQty,botQty,byVar,chartLabels,chartData,paidAmt:paid,pendAmt:pend,payM:pm};
+    // Gastos operacionais do período (localStorage)
+    const now2=new Date();
+    const periodExps=getExpenses().filter(e=>{
+      const d=new Date(e.date);
+      if(period==='today'){const t=new Date(now2);t.setHours(0,0,0,0);return d>=t;}
+      if(period==='week'){const t=new Date(now2);t.setDate(t.getDate()-7);return d>=t;}
+      if(period==='month')return d.getFullYear()===now2.getFullYear()&&d.getMonth()===now2.getMonth();
+      return true;
+    });
+    const expTotal=+periodExps.reduce((s,e)=>s+e.amt,0).toFixed(2);
+    const expCount=periodExps.length;
+    const realProfit=+(profit-expTotal).toFixed(2);
+    const realMargin=sale>0?Math.round(realProfit/sale*100):0;
+    S.finCache={p:period,sale,cost:costTotal,profit,margin,n:arr.length,avg,avgMarkup,byPay:Object.values(pm),paid,pend,topQty,botQty,byVar,chartLabels,chartData,paidAmt:paid,pendAmt:pend,payM:pm,expTotal,expCount,realProfit,realMargin};
     if(S.page==='financial'){
       // Se os canvas já existem, apenas atualiza os dados sem recriar tudo (evita piscar)
       if(document.getElementById('chartSales')){updateFinKPIs();initCharts();}
@@ -1498,6 +1531,10 @@ function updateFinKPIs(){
   q('fin-sale',fm(f.sale));q('fin-profit',fm(f.profit));q('fin-margin','margem '+f.margin+'%');
   q('fin-cost',fm(f.cost));q('fin-avg',fm(f.avg));q('fin-markup',f.avgMarkup+'%');
   q('fin-pend',fm(f.pend));q('fin-n',f.n+' pedidos');
+  q('fin-exptotal',f.expTotal>0?'− '+fm(f.expTotal):'R$ 0,00');
+  q('fin-expcount',f.expCount+' lançamento'+(f.expCount!==1?'s':''));
+  q('fin-realprofit',fm(f.realProfit));q('fin-realmargin','margem real '+f.realMargin+'%');
+  const rp=document.getElementById('fin-realprofit');if(rp)rp.className='sc-v '+(f.realProfit>=0?'gr':'rd');
   // Atualiza estado ativo dos botões de período
   ['today','week','month','all'].forEach(p=>{
     const btn=document.getElementById('finbtn-'+p);

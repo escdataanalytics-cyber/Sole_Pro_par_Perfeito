@@ -769,6 +769,9 @@ function closeModal(){
 
 async function loadDetail(id){
   try{
+    const {data,error}=await sb.from('orders')
+      .select('*,customers(*),order_items(*),order_status_history(*)')
+      .eq('id',id).single();
     if(error)throw error;
     _det=data;if(S.page==='order-detail')paint();
   }catch(e){toast('Erro ao carregar: '+e.message,'err');}
